@@ -1,60 +1,58 @@
-# 🏢 Guía Maestra: Crear un Nuevo Negocio para un Nuevo Cliente (Multi-Tenant)
+# 🏢 Guía Maestra: Alta de Negocios Multi-Tenant, Roles y Migraciones SQL
 
-Esta guía explica en detalle cómo dar de alta una nueva rotisería o restaurante para un nuevo cliente en el sistema, asegurando que todos sus datos (pedidos, productos, comandas e insumos) queden rigurosamente aislados mediante las políticas de seguridad **Row Level Security (RLS)** de PostgreSQL en Supabase.
+Esta guía explica cómo funciona la arquitectura **Multi-Tenant** de ComandApp, cómo ejecutar las migraciones en Supabase y cómo dar de alta una nueva rotisería junto con su personal (`admin`, `seller`, `cook`).
 
 ---
 
-## 1. Arquitectura del Modelo de Datos
-
-Para que un cliente pueda operar su negocio, deben existir y relacionarse 5 entidades fundamentales:
+## 1. Arquitectura de Datos Multi-Tenant
 
 ```mermaid
 graph TD
-    A[auth.users\nUsuario y Contraseña en Supabase] -->|id| B(profiles\nPerfil de Usuario y Rol)
-    C[restaurants\nEntidad del Negocio / Inquilino] -->|restaurant_id| B
-    C -->|restaurant_id| D[products\nPlatos y Menú]
-    C -->|restaurant_id| E[inventory_items\nInsumos y Stock]
-    C -->|restaurant_id| F[orders\nÓrdenes y Ventas]
-    F -->|order_id| G[order_items\nDetalle de Productos por Orden]
+    A["auth.users (Supabase Auth)"] -->|id| B["profiles (Rol: admin | seller | cook | customer)"]
+    C["restaurants (Inquilino: subdominio, colores, ajustes)"] -->|restaurant_id| B
+    C -->|restaurant_id| D["products (Catálogo de Platos)"]
+    C -->|restaurant_id| E["inventory_items (Insumos y Stock)"]
+    D -->|product_id| H["product_ingredients (Recetas)"]
+    E -->|inventory_item_id| H
+    C -->|restaurant_id| F["orders (Comandas Web y POS)"]
+    F -->|order_id| G["order_items (Platos por Comanda)"]
 ```
 
-1. **`auth.users`:** Cuenta de autenticación gestionada por Supabase (correo y contraseña).
-2. **`restaurants`:** Registro que representa al comercio (nombre, subdominio único).
-3. **`profiles`:** Puente que asocia el usuario de `auth.users` con su restaurante y le asigna el rol `admin`.
-4. **`products` e `inventory_items`:** Datos exclusivos del local, indexados por `restaurant_id`.
+---
+
+## 2. Scripts SQL de Configuración Inicial y Migraciones
+
+Para dejar una base de datos de Supabase 100% actualizada con todas las funciones del sistema, ejecuta en **Supabase Dashboard ➔ SQL Editor** los siguientes archivos del repositorio en este orden:
+
+1. **`supabase/schema.sql`**: Crea los tipos enumerados (`user_role`, `delivery_type`, `order_status`, `inventory_movement_type`) y las tablas base (`restaurants`, `profiles`, `products`, `orders`, `order_items`, `inventory_items`, `inventory_movements`).
+2. **`supabase/migration_restaurant_branding.sql`**: Añade a `public.restaurants` todas las columnas de personalización estética, horarios, redes sociales, apertura/cierre, pedido mínimo, medios de pago, descuentos y crea el bucket público `restaurant-media` en Supabase Storage.
+3. **`supabase/migration_product_ingredients.sql`**: Crea la tabla `public.product_ingredients` para vincular cada plato con los insumos que consume su receta.
+4. **`supabase/migration_roles_rls.sql` (o `supabase/policies.sql`)**: Crea las funciones seguras `public.get_auth_role()` y `public.get_auth_restaurant_id()` e instala todas las políticas **Row Level Security (RLS)** diferenciadas por rol (`admin`, `seller`, `cook`, `customer`).
 
 ---
 
-## 2. Procedimiento Paso a Paso
+## 3. Alta de un Nuevo Restaurante y su Administrador
 
 ### Paso 1: Crear el Usuario en Supabase Auth
-1. Ingresa a la consola de [Supabase Dashboard](https://supabase.com/dashboard) y selecciona tu proyecto.
-2. En la barra lateral izquierda, dirígete a **Authentication** ➔ **Users**.
-3. Haz clic en el botón superior **"Add user"** ➔ **"Create user"**.
-4. Completa:
-   - **User Email:** Por ejemplo `admin@doncarlos.com`.
-   - **User Password:** Contraseña segura para el cliente.
-   - Marca la casilla **"Auto Confirm User?"** para que no requiera validación de correo y pueda ingresar de inmediato.
-5. Haz clic en **"Create user"**.
+1. En **Supabase Dashboard**, ve a **Authentication ➔ Users**.
+2. Haz clic en **"Add user" ➔ "Create user"**.
+3. Ingresa el correo (ej: `admin@doncarlos.com`), contraseña y marca **"Auto Confirm User?"**.
 
----
-
-### Paso 2: Ejecutar el Script Unificado de Alta
-
-En el menú lateral de Supabase, entra a **SQL Editor**, crea una nueva consulta y ejecuta el siguiente bloque SQL parametrizable. Solo debes ingresar el correo que creaste en el Paso 1:
+### Paso 2: Ejecutar el Script SQL de Alta del Local
+En **SQL Editor**, ejecuta el siguiente bloque adaptando los datos del comercio:
 
 ```sql
 DO $$
 DECLARE
-  -- 👈 1. Reemplaza por el correo que creaste en Authentication > Users:
+  -- 1. Correo creado en Authentication > Users:
   v_user_email TEXT := 'admin@doncarlos.com';
   
-  -- 👈 2. Reemplaza con los datos del nuevo comercio:
+  -- 2. Datos del nuevo restaurante:
   v_restaurant_name TEXT := 'Rotisería Don Carlos';
   v_subdomain TEXT := 'don-carlos';
   v_admin_name TEXT := 'Carlos Gómez';
-  v_admin_phone TEXT := '+54 11 5555-4321';
-  v_admin_address TEXT := 'Av. San Martín 789';
+  v_admin_phone TEXT := '+54 9 11 4455-8899';
+  v_admin_address TEXT := 'Av. San Martín 1420';
 
   v_user_id UUID;
   v_restaurant_id UUID;
@@ -68,12 +66,12 @@ BEGIN
     RAISE EXCEPTION 'El usuario % no existe en auth.users. Créalo primero en Authentication > Users.', v_user_email;
   END IF;
 
-  -- B. Crear el registro del restaurante
-  INSERT INTO public.restaurants (name, subdomain)
-  VALUES (v_restaurant_name, v_subdomain)
+  -- B. Crear el restaurante con su subdominio
+  INSERT INTO public.restaurants (name, subdomain, phone, address)
+  VALUES (v_restaurant_name, v_subdomain, v_admin_phone, v_admin_address)
   RETURNING id INTO v_restaurant_id;
 
-  -- C. Crear el perfil de administrador asociado
+  -- C. Crear el perfil con rol 'admin'
   INSERT INTO public.profiles (id, restaurant_id, full_name, role, phone, address)
   VALUES (
     v_user_id,
@@ -84,62 +82,30 @@ BEGIN
     v_admin_address
   );
 
-  -- D. Cargar menú inicial de productos para este local
-  INSERT INTO public.products (restaurant_id, code, name, description, price, category, is_available)
-  VALUES 
-    (v_restaurant_id, 'POLL-01', 'Pollo al Spiedo con Papas', 'Pollo asado a leña con papas fritas crocantes.', 12500, 'Pollos', true),
-    (v_restaurant_id, 'TART-01', 'Tarta Pascualina', 'Acelga fresca, huevo duro y queso parmesano.', 6800, 'Tartas', true),
-    (v_restaurant_id, 'EMP-CRI', 'Empanada Criolla Suave', 'Carne cortada a cuchillo con verdeo.', 1400, 'Empanadas', true);
-
-  -- E. Cargar inventario inicial de insumos para este local
-  INSERT INTO public.inventory_items (restaurant_id, name, quantity_available, unit, min_stock)
-  VALUES 
-    (v_restaurant_id, 'Pollo Entero', 20.0, 'unidades', 5),
-    (v_restaurant_id, 'Bolsa de Papas', 60.0, 'kg', 15),
-    (v_restaurant_id, 'Acelga', 10.0, 'kg', 3),
-    (v_restaurant_id, 'Carne de Ternera', 15.0, 'kg', 4);
-
-  RAISE NOTICE '¡Nuevo negocio creado con éxito!';
-  RAISE NOTICE 'Restaurant ID: % | Negocio: %', v_restaurant_id, v_restaurant_name;
+  RAISE NOTICE '¡Negocio creado! Restaurant ID: % | Subdominio: %', v_restaurant_id, v_subdomain;
 END $$;
 ```
 
 ---
 
-## 3. Comprobación y Aislamiento por RLS
+## 4. Cómo Agregar Empleados (`seller` o `cook`) a un Restaurante Existente
 
-Para comprobar que el nuevo cliente está 100% operativo y aislado:
+Si el dueño del local desea crear cuentas para sus cajeros/vendedores o cocineros:
 
-1. Abre una ventana en modo incógnito del navegador.
-2. Ingresa a `http://localhost:3000/login`.
-3. Inicia sesión con las credenciales creadas (`admin@doncarlos.com` y su contraseña).
-4. **Verificaciones:**
-   - **Dashboard (`/admin`):** Las ventas inician en `$0` y los pedidos en `0` (no se mezclan con los pedidos de otros locales).
-   - **Punto de Venta (`/admin/pos`):** El catálogo solo lista los productos de Don Carlos (*Pollo al Spiedo, Tarta Pascualina, Empanada Criolla*).
-   - **Inventario (`/admin/inventario`):** Solo se observan sus insumos de stock.
-   - **Cocina (`/admin/cocina`):** La comandera solo recibirá las órdenes generadas para este local.
-
----
-
-## 4. Funcionamiento de las Políticas de Seguridad (RLS)
-
-El aislamiento no depende del código frontend; está forzado a nivel de motor de base de datos en PostgreSQL. Por ejemplo, la política de productos:
+1. Crea el usuario en **Authentication ➔ Users** (ej: `cocina@doncarlos.com` o `caja@doncarlos.com`).
+2. Ejecuta en **SQL Editor**:
 
 ```sql
-CREATE POLICY "Users can manage their products" 
-ON public.products FOR ALL 
-USING (restaurant_id = (SELECT restaurant_id FROM public.profiles WHERE id = auth.uid()));
+INSERT INTO public.profiles (id, restaurant_id, full_name, role)
+VALUES (
+  (SELECT id FROM auth.users WHERE email = 'cocina@doncarlos.com'),
+  (SELECT id FROM public.restaurants WHERE subdomain = 'don-carlos'),
+  'Juan Pérez (Cocinero)',
+  'cook' -- Usa 'cook' para Cocina en Vivo o 'seller' para Punto de Venta + Cocina
+);
 ```
 
-Cualquier consulta `SELECT`, `INSERT`, `UPDATE` o `DELETE` ejecutada por el usuario autenticado solo devolverá o afectará filas donde el `restaurant_id` coincida con el asignado a su perfil.
-
----
-
-## 5. Asignación de Subdominios en Producción
-
-Cada registro en la tabla `restaurants` cuenta con una columna `subdomain` única (ejemplo: `don-carlos`).
-
-Al desplegar la aplicación en producción (por ejemplo en Vercel o AWS):
-1. Se configura un dominio con comodín (*Wildcard Subdomain*): `*.turegistro.com`.
-2. El sistema lee el host de la petición entrante (ej: `don-carlos.turegistro.com`).
-3. Resuelve dinámicamente el `restaurant_id` correspondiente para renderizar la tienda online propia de ese cliente particular.
+### ¿Qué verá cada empleado al iniciar sesión?
+* **`role = 'cook'`**: Será dirigido automáticamente a `/admin/cocina` y en su barra lateral solo existirá el módulo **Cocina en Vivo**.
+* **`role = 'seller'`**: Será dirigido a `/admin/pos` y solo podrá alternar entre **Punto de Venta** y **Cocina en Vivo**.
+* **`role = 'admin'`**: Tendrá acceso completo a métricas, catálogo, recetas, inventario y personalización de la tienda.

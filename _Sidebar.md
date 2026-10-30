@@ -1,10 +1,10 @@
 ### 📚 Navegación Wiki
 
 * **[[Home|🏠 Inicio y Visión General]]**
-* **[[Tienda-Online|🛒 Tienda Online (RotiExpress)]]**
-* **[[Panel-Administrativo|🖥️ Panel Admin (RotiAdmin)]]**
-* **[[Alta-de-Negocios-Multi-Tenant|🏢 Crear Negocio (Multi-Tenant)]]**
-* **[[Ciclo-de-Vida-de-una-Orden|🔄 Ciclo de Vida de una Orden]]**
+* **[[Tienda-Online|🛒 Tienda Online & E-Commerce]]**
+* **[[Panel-Administrativo|🖥️ Panel Admin & Roles (RBAC)]]**
+* **[[Alta-de-Negocios-Multi-Tenant|🏢 Crear Negocio & Migraciones]]**
+* **[[Ciclo-de-Vida-de-una-Orden|🔄 Ciclo de Vida y Stock]]**
 * **[[Preguntas-Frecuentes|❓ Preguntas Frecuentes (FAQ)]]**
 
 ---

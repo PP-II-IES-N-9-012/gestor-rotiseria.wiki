@@ -1,39 +1,49 @@
-# 🍽️ Bienvenido a la Wiki del Gestor de Rotisería
+# 🍽️ Bienvenido a la Wiki Oficial de ComandApp (Gestor de Rotisería)
 
-¡Te damos la bienvenida a la documentación oficial del **Gestor de Rotisería (RotiAdmin & RotiExpress)**!
+¡Te damos la bienvenida a la documentación oficial de **ComandApp — Gestor de Rotisería Multi-Tenant**!
 
-Este sistema es una solución integral y **Multi-Tenant** diseñada para rotiserías, casas de comidas preparadas y restaurantes de comida rápida. Proporciona una experiencia de autoservicio digital para comensales junto con un conjunto de herramientas operativas en tiempo real para el personal del comercio.
+Este sistema es una plataforma integral **SaaS Multi-Tenant** diseñada específicamente para rotiserías, casas de empanadas, pizzerías y bodegones. Combina una **Tienda Online sin comisiones** personalizable por cada local con un **Panel de Gestión Gastronómica en Tiempo Real** (KDS de Cocina, Punto de Venta, Recetas con descuento automático de stock, Inventario y Control de Roles RBAC).
 
 ---
 
 ## 🗺️ Mapa de la Documentación
 
-Utiliza el menú lateral (**Sidebar**) o los enlaces a continuación para acceder a cada sección:
+Utiliza el menú lateral (**Sidebar**) o la tabla a continuación para explorar cada módulo:
 
 | Sección | Descripción |
 | :--- | :--- |
-| **[[Tienda-Online\|🛒 Tienda Online (RotiExpress)]]** | Catálogo por categorías, carrito de compras, checkout para invitados y seguimiento de pedidos por código único. |
-| **[[Panel-Administrativo\|🖥️ Panel Administrativo (RotiAdmin)]]** | Dashboard de métricas gerenciales, Punto de Venta (POS), pantalla de cocina en tiempo real (KDS), inventario y configuración. |
-| **[[Alta-de-Negocios-Multi-Tenant\|🏢 Crear Negocio (Multi-Tenant)]]** | **Guía Maestra:** Cómo crear un nuevo restaurante para un nuevo cliente en Supabase, paso a paso con scripts SQL unificados. |
-| **[[Ciclo-de-Vida-de-una-Orden\|🔄 Ciclo de Vida de una Orden]]** | Flujo completo de una comanda desde que se emite hasta que se despacha y suma a las estadísticas diarias. |
-| **[[Preguntas-Frecuentes\|❓ Preguntas Frecuentes (FAQ)]]** | Solución a problemas comunes de login, permisos RLS, sincronización y configuración de Supabase. |
+| **[[Tienda-Online\|🛒 Tienda Online & E-Commerce]]** | Carta digital por subdominio (`/tienda/[tenant]`), vista detallada de platos, carrito con descuentos automáticos, barra de anuncios y pie de página con burbujas de contacto. |
+| **[[Panel-Administrativo\|🖥️ Panel Administrativo & RBAC]]** | Dashboard de KPIs, Punto de Venta (POS), Cocina en Vivo (KDS), Catálogo & Recetas, Inventario de Insumos, Estudio de Personalización y Permisos por Rol. |
+| **[[Alta-de-Negocios-Multi-Tenant\|🏢 Crear Negocio (Multi-Tenant)]]** | **Guía Maestra:** Arquitectura multi-inquilino, subdominios, migraciones SQL y alta de restaurantes y personal (`admin`, `seller`, `cook`). |
+| **[[Ciclo-de-Vida-de-una-Orden\|🔄 Ciclo de Vida de una Orden]]** | Flujo de punta a punta desde la compra en tienda o POS hasta la cocina, el descuento automático de insumos por receta y el impacto en KPIs. |
+| **[[Preguntas-Frecuentes\|❓ Preguntas Frecuentes (FAQ)]]** | Solución a dudas frecuentes sobre roles, políticas RLS, migraciones en Supabase, personalización visual y operación diaria. |
 
 ---
 
-## 👥 Roles de Usuario en el Sistema
+## 👥 Sistema de Roles y Permisos (RBAC)
 
-El modelo de datos incluye roles predefinidos mediante el enum `user_role`:
+El sistema implementa control de acceso basado en roles (**RBAC**) tanto en la interfaz (**Sidebar dinámica + Route Guard en tiempo real**) como a nivel de motor de base de datos (**Políticas RLS con `get_auth_role()`**):
 
-* 👑 **`admin`**: Titular o gerente del local. Tiene acceso a todas las áreas de su rotisería (KPIs, POS, Cocina, Inventario y Configuración).
-* 💼 **`seller`**: Personal de mostrador y cajeros. Enfocado en la toma ágil de pedidos presenciales o telefónicos en el Punto de Venta.
-* 🧑‍🍳 **`cook`**: Personal de cocina. Acceso a la comandera en tiempo real para visualizar y avanzar el estado de preparación de los pedidos.
-* 👤 **`customer`**: Clientes o comensales que se registren en la plataforma para recordar sus pedidos anteriores.
+| Rol (`user_role`) | Distintivo | Módulos Habilitados | Permisos en Base de Datos (RLS) |
+| :--- | :--- | :--- | :--- |
+| **`admin`** | `👑 Administrador` | **Todos:** Gerencia (KPIs), Punto de Venta, Cocina en Vivo, Catálogo & Recetas, Inventario y Personalización & Ajustes. | Control total (`ALL`) sobre productos, recetas, insumos, órdenes y configuración estética del restaurante. |
+| **`seller`** | `💳 Ventas / POS` | **Punto de Venta** (`/admin/pos`) y **Cocina en Vivo** (`/admin/cocina`). | Creación y actualización de pedidos e ítems de mostrador; lectura de catálogo e inventario. |
+| **`cook`** | `👨‍🍳 Cocina` | **Exclusivamente Cocina en Vivo** (`/admin/cocina`). Cualquier otra ruta redirige a `/admin/cocina`. | Lectura de comandas activas, ítems y recetas; actualización del estado de preparación (`preparing`, `ready`). |
+| **`customer`** | `👤 Cliente` | **Tienda Pública** (`/tienda`). Sin acceso al panel administrativo. | Lectura del catálogo público y creación de nuevos pedidos online. |
 
 ---
 
-## 🛡️ Aislamiento y Seguridad Multi-Tenant
+## 🎨 Personalización Visual Multi-Tema
 
-El sistema aloja a múltiples clientes en una única base de datos garantizando confidencialidad absoluta mediante **Row Level Security (RLS)** de PostgreSQL:
-* Cada restaurante tiene asignado un identificador único (`restaurant_id`).
-* Ningún administrador, cocinero o cajero puede ver datos pertenecientes a otra rotisería.
-* La capa pública del e-commerce únicamente accede a los productos habilitados del local seleccionado.
+Cada rotisería puede configurar su propia identidad visual desde `/admin/configuracion`, reflejándose en vivo tanto en su tienda pública como en su panel interno:
+* **5 Atmósferas Visuales (Temas):** *Rústico Cálido*, *Negro Carbón (Dark)*, *Bodegón Tradicional*, *Espresso & Tostado* y *Oliva & Jardín*.
+* **6 Paletas Gastronómicas + Colores Custom:** Afectan botones, insignias, bordes y acentos mediante variables CSS dinámicas (`--brand-primary`, `--brand-secondary`).
+* **Identidad de Marca:** Foto de perfil del local destacada, imagen de portada (con subida directa o galería), tipografía (*Serif Rústica* o *Sans Moderna*) y texto personalizado en los botones de compra.
+
+---
+
+## 🛡️ Aislamiento Multi-Tenant y Seguridad RLS
+
+El sistema aloja múltiples comercios en una misma instancia garantizando aislamiento estricto mediante **Row Level Security (RLS)** en PostgreSQL:
+* Cada restaurante posee un `restaurant_id` (UUID) y un `subdomain` único (ej: `don-carlos.comandapp.com` o `/tienda/don-carlos`).
+* Las funciones `public.get_auth_restaurant_id()` y `public.get_auth_role()` aseguran que ningún empleado o administrador pueda consultar ni modificar registros de otro local.
